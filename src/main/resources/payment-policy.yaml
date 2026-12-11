@@ -1,0 +1,4 @@
+currency: GBP
+maxAmountMinor: 10000
+minVerificationScore: 70
+evaluationTimeout: 500ms
