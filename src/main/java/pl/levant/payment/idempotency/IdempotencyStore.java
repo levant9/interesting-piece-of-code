@@ -41,19 +41,11 @@ public final class IdempotencyStore {
   }
 
   synchronized Reservation reserve(String key, PaymentAttempt attempt) {
-    if (!KEY.matcher(key).matches()) {
-      throw new RejectedRequest(
-          Rejection.INVALID_KEY,
-          "Idempotency-Key must have 1–128 characters from A–Z, a–z, 0–9, ._:-");
-    }
+    validateKey(key);
     evictExpired(nanoTime.getAsLong());
     Entry existing = entries.get(key);
     if (existing != null) {
-      if (!existing.attempt().equals(attempt)) {
-        throw new RejectedRequest(
-            Rejection.KEY_CONFLICT, "Idempotency-Key is already in use for different payment data");
-      }
-      return new Reservation(key, existing, false);
+      return existingReservation(key, attempt, existing);
     }
     if (entries.size() >= maxEntries) {
       throw new RejectedRequest(Rejection.CAPACITY_REACHED, "Idempotency store is full");
@@ -61,6 +53,22 @@ public final class IdempotencyStore {
     Entry entry = new Entry(attempt, new CompletableFuture<>());
     entries.put(key, entry);
     return new Reservation(key, entry, true);
+  }
+
+  private static void validateKey(String key) {
+    if (!KEY.matcher(key).matches()) {
+      throw new RejectedRequest(
+          Rejection.INVALID_KEY,
+          "Idempotency-Key must have 1–128 characters from A–Z, a–z, 0–9, ._:-");
+    }
+  }
+
+  private static Reservation existingReservation(String key, PaymentAttempt attempt, Entry entry) {
+    if (!entry.attempt().equals(attempt)) {
+      throw new RejectedRequest(
+          Rejection.KEY_CONFLICT, "Idempotency-Key is already in use for different payment data");
+    }
+    return new Reservation(key, entry, false);
   }
 
   synchronized void complete(Reservation reservation, PaymentDecision result) {

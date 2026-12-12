@@ -29,19 +29,7 @@ public final class YamlPolicyLoader {
   PaymentPolicy load() {
     try (var input = source.openStream()) {
       PolicyDocument document = mapper.readValue(input, PolicyDocument.class);
-      if (document == null
-          || document.currency() == null
-          || document.maxAmountMinor() == null
-          || document.minVerificationScore() == null
-          || document.evaluationTimeout() == null) {
-        throw new IllegalArgumentException(
-            "currency, maxAmountMinor, minVerificationScore and evaluationTimeout are required");
-      }
-      return new PaymentPolicy(
-          Currency.getInstance(document.currency()),
-          document.maxAmountMinor(),
-          document.minVerificationScore(),
-          DurationStyle.detectAndParse(document.evaluationTimeout()));
+      return toPolicy(document);
     } catch (JacksonException exception) {
       throw new RejectedPolicy("Invalid policy YAML: " + exception.getOriginalMessage(), exception);
     } catch (IOException exception) {
@@ -49,6 +37,22 @@ public final class YamlPolicyLoader {
     } catch (IllegalArgumentException exception) {
       throw new RejectedPolicy(exception.getMessage(), exception);
     }
+  }
+
+  private static PaymentPolicy toPolicy(PolicyDocument document) {
+    if (document == null
+        || document.currency() == null
+        || document.maxAmountMinor() == null
+        || document.minVerificationScore() == null
+        || document.evaluationTimeout() == null) {
+      throw new IllegalArgumentException(
+          "currency, maxAmountMinor, minVerificationScore and evaluationTimeout are required");
+    }
+    return new PaymentPolicy(
+        Currency.getInstance(document.currency()),
+        document.maxAmountMinor(),
+        document.minVerificationScore(),
+        DurationStyle.detectAndParse(document.evaluationTimeout()));
   }
 
   record PolicyDocument(

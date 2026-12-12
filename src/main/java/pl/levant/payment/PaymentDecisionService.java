@@ -84,25 +84,11 @@ public final class PaymentDecisionService {
         completed.submit(() -> withinBudget(() -> scoreReason(attempt, policy), started, budget));
     try {
       Future<Reason> merchant =
-          completed.submit(
-              () ->
-                  withinBudget(
-                      () ->
-                          merchants.isBlocked(attempt.merchantId())
-                              ? MERCHANT_BLOCKED
-                              : CHECKS_PASSED,
-                      started,
-                      budget));
+          completed.submit(() -> withinBudget(() -> merchantReason(attempt), started, budget));
       try {
         Reason first = await(completed, started, budget, score);
         Reason second = await(completed, started, budget, score);
-        if (first == MERCHANT_BLOCKED || second == MERCHANT_BLOCKED) {
-          return MERCHANT_BLOCKED;
-        }
-        if (first == VERIFICATION_SCORE_TOO_LOW || second == VERIFICATION_SCORE_TOO_LOW) {
-          return VERIFICATION_SCORE_TOO_LOW;
-        }
-        return CHECKS_PASSED;
+        return combinedReason(first, second);
       } finally {
         cancelOutstanding(merchant);
       }
@@ -121,6 +107,20 @@ public final class PaymentDecisionService {
       throw new IllegalStateException("Verification score outside the permitted range");
     }
     return score < policy.minVerificationScore() ? VERIFICATION_SCORE_TOO_LOW : CHECKS_PASSED;
+  }
+
+  private Reason merchantReason(PaymentAttempt attempt) throws Exception {
+    return merchants.isBlocked(attempt.merchantId()) ? MERCHANT_BLOCKED : CHECKS_PASSED;
+  }
+
+  private static Reason combinedReason(Reason first, Reason second) {
+    if (first == MERCHANT_BLOCKED || second == MERCHANT_BLOCKED) {
+      return MERCHANT_BLOCKED;
+    }
+    if (first == VERIFICATION_SCORE_TOO_LOW || second == VERIFICATION_SCORE_TOO_LOW) {
+      return VERIFICATION_SCORE_TOO_LOW;
+    }
+    return CHECKS_PASSED;
   }
 
   private Reason withinBudget(Callable<Reason> check, long started, long budget) throws Exception {
