@@ -187,6 +187,67 @@ class PaymentDecisionServiceTest {
   }
 
   @Test
+  void givenMerchantProviderFails_whenEvaluating_thenReviewsAndCancelsScoreCheck()
+      throws Exception {
+    // given
+    CountDownLatch scoreStarted = new CountDownLatch(1);
+    CountDownLatch scoreInterrupted = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    var service =
+        new PaymentDecisionService(
+            policies(Duration.ofSeconds(4)),
+            reference -> {
+              scoreStarted.countDown();
+              try {
+                await(release);
+                return 90;
+              } catch (InterruptedException exception) {
+                scoreInterrupted.countDown();
+                throw exception;
+              }
+            },
+            merchantId -> {
+              await(scoreStarted);
+              throw new IOException("Merchant provider unavailable");
+            });
+
+    try {
+      // when
+      PaymentDecision decision = service.evaluate(ATTEMPT);
+
+      // then
+      assertThat(decision).isEqualTo(PROVIDER_UNAVAILABLE.decision(1));
+      assertThat(scoreInterrupted.await(3, SECONDS)).isTrue();
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {10, 11})
+  void givenProviderFailsAtOrAfterDeadline_whenEvaluating_thenReviewsForTimeout(int elapsedSeconds)
+      throws Exception {
+    // given
+    AtomicLong clock = new AtomicLong();
+    var service =
+        new PaymentDecisionService(
+            policies(Duration.ofSeconds(10)),
+            reference -> {
+              clock.set(SECONDS.toNanos(elapsedSeconds));
+              throw new IOException("Provider unavailable");
+            },
+            merchantId -> false,
+            Runnable::run,
+            clock::get);
+
+    // when
+    PaymentDecision decision = service.evaluate(ATTEMPT);
+
+    // then
+    assertThat(decision).isEqualTo(EVALUATION_TIMED_OUT.decision(1));
+  }
+
+  @Test
   void givenProviderIgnoresInterrupt_whenBudgetExpires_thenReturnsReviewBeforeWorkerExits()
       throws Exception {
     // given
