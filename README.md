@@ -30,6 +30,18 @@ Both `reference` and `merchantId` are limited to 64 characters and must match `[
 
 Start with `--payment.simulation.fail-score=true` to simulate an unavailable provider or set `--payment.simulation.score-latency=2s` to exceed the default deadline. Both cases produce `REVIEW` with different reasons.
 
+## Run the demo
+
+With JDK 25, Bash, `curl` and `jq` installed, build with `./mvnw clean verify`, then choose a scenario:
+
+```bash
+./demo/decisions.sh        # approvals, declines and idempotent replay
+./demo/provider-failure.sh # unavailable score provider
+./demo/timeout.sh          # score provider exceeds the evaluation budget
+```
+
+Each script starts one instance on a loopback port chosen by the OS, runs its scenario, and prints health and metrics URLs and results. The application stays running while the script accepts `run` to repeat the scenario, `metrics` to inspect cumulative metrics, or `stop` to shut it down. EOF or Ctrl+C also stops the instance; metrics reset when it restarts.
+
 ## Run the concurrency demo
 
 The [integration test](src/test/java/pl/levant/payment/http/PolicyReloadHttpTest.java) pauses a payment while the minimum score rises from 70 to 95. With a score of 90, the original request and its same-key retry both return `APPROVE` under policy v1. A fresh key for the same payment returns `DECLINE` under v2.
